@@ -1,6 +1,8 @@
 import * as v from "valibot";
 import idParamSchema from "#shared/schemas/id";
-import { getSubmissionTargetId, submissionResponseOrder } from "../../../../utils/submissionRequestProgress";
+import { submissionResponseOrder } from "../../../../utils/submissionRequestProgress";
+
+const authorSelect = {user: {select: {firstName: true, lastName: true}}} as const;
 
 export default defineEventHandler(async (event) => {
   const {ability} = await requireOrganizerAccess(event);
@@ -17,13 +19,10 @@ export default defineEventHandler(async (event) => {
       submissions: {
         orderBy: [...submissionResponseOrder],
         select: {
-          id: true, participantId: true, skipped: true, content: true, updatedAt: true,
-          participant: {
-            select: {
-              team: {select: {id: true, name: true}},
-              user: {select: {firstName: true, lastName: true}},
-            },
-          },
+          id: true, skipped: true, content: true, updatedAt: true,
+          participant: {select: authorSelect},
+          submittedBy: {select: authorSelect},
+          team: {select: {name: true}},
           files: {select: {id: true, bucket: true, path: true, originalName: true}},
         },
       },
@@ -31,19 +30,10 @@ export default defineEventHandler(async (event) => {
   });
   if (!request) throw createError({statusCode: 404, statusMessage: "Demande de soumission introuvable."});
 
-  const seen = new Set<string>();
-  return request.submissions.map(({participantId, participant, ...response}) => {
-    const targetId = getSubmissionTargetId(request.teamRequest, participantId, participant.team?.id ?? null);
-    const current = Boolean(targetId && !seen.has(targetId));
-
-    if (targetId) seen.add(targetId);
-
-    return {
-      ...response,
-      author: participant.user,
-      team: request.teamRequest ? participant.team?.name ?? null : null,
-      current,
-      hasAnswer: request.type === SubmissionType.TEXT ? Boolean(response.content?.trim()) : response.files.length > 0,
-    };
-  });
+  return request.submissions.map(({participant, submittedBy, team, ...response}) => ({
+    ...response,
+    author: (request.teamRequest ? submittedBy : participant)?.user ?? null,
+    team: team?.name ?? null,
+    hasAnswer: request.type === SubmissionType.TEXT ? Boolean(response.content?.trim()) : response.files.length > 0,
+  }));
 });

@@ -17,26 +17,9 @@ SELECT EXISTS (SELECT 1
                  AND p.key = permission_key);
 $$;
 
-CREATE OR REPLACE FUNCTION public.current_app_user_owns_participant(participant_id text)
-    RETURNS boolean
-    LANGUAGE sql
-    STABLE
-    SECURITY DEFINER
-    SET search_path = public
-AS
-$$
-SELECT EXISTS (SELECT 1
-               FROM public."Participant" p
-                        JOIN public."User" u ON u.id = p."userId"
-               WHERE u."supabaseAuthId" = auth.uid()::text
-                 AND p.id = participant_id);
-$$;
-
 REVOKE ALL ON FUNCTION public.current_app_user_has_permission(text) FROM public;
-REVOKE ALL ON FUNCTION public.current_app_user_owns_participant(text) FROM public;
 
 GRANT EXECUTE ON FUNCTION public.current_app_user_has_permission(text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.current_app_user_owns_participant(text) TO authenticated;
 -- endregion
 
 -- Retired CV storage: revoke policies on existing installations.
@@ -48,17 +31,6 @@ DROP POLICY IF EXISTS "Admin can delete cvs" ON "storage"."objects";
 DROP FUNCTION IF EXISTS public.current_app_user_shares_team_with_participant(text);
 
 -- region -- submissions --
-DROP POLICY IF EXISTS "Give participants access to own submissions" ON "storage"."objects";
-CREATE POLICY "Give participants access to own submissions"
-    ON "storage"."objects"
-    FOR SELECT
-    TO authenticated
-    USING (
-    bucket_id = 'submissions'::text
-        AND public.current_app_user_has_permission('submissions.read.own')
-        AND public.current_app_user_owns_participant((storage.foldername(objects.name))[1])
-    );
-
 DROP POLICY IF EXISTS "Admins can list submissions" ON "storage"."objects";
 CREATE POLICY "Admins can list submissions"
     ON "storage"."objects"

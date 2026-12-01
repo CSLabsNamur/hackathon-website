@@ -1,6 +1,6 @@
 export default defineEventHandler(async (event) => {
   const {dbUser} = await requirePermission(event, "submissions.read.own");
-  const participant = await getSubmissionActor(dbUser.id);
+  await getSubmissionActor(dbUser.id);
 
-  return getAccessibleSubmissionsForParticipant(participant);
+  return getAccessibleSubmissionsForParticipant(dbUser.id);
 });

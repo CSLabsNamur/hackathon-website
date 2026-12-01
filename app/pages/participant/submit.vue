@@ -233,10 +233,10 @@ onBeforeRouteLeave(async (to, from) => {
             <p v-if="activeSubmission" class="text-sm text-muted">
               {{ activeSubmission.skipped ? "Choix enregistré" : "Dernier enregistrement" }}
               le {{ formatDate(activeSubmission.updatedAt, "D MMMM à HH[h]mm") }}
-              <span v-if="activeRequest.teamRequest">
+              <span v-if="activeRequest.teamRequest && activeSubmission.submittedBy">
                 · Dépôt de {{
-                  activeSubmission.participant.user.firstName
-                }} {{ activeSubmission.participant.user.lastName }}
+                  activeSubmission.submittedBy.user.firstName
+                }} {{ activeSubmission.submittedBy.user.lastName }}
               </span>
             </p>
             <UAlert v-if="deadlinePassed" color="neutral" variant="soft" icon="i-lucide-clock"

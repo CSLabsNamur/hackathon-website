@@ -13,16 +13,8 @@ export default defineEventHandler(async (event) => {
       submission: {
         requestId: id,
         skipped: false,
-        OR: [
-          {
-            request: {type: SubmissionType.FILE, teamRequest: false},
-            participant: {userId: dbUser.id},
-          },
-          {
-            request: {type: SubmissionType.FILE, teamRequest: true},
-            participant: {team: {members: {some: {userId: dbUser.id}}}},
-          },
-        ],
+        request: {type: SubmissionType.FILE},
+        ...getSubmissionAccessFilter(dbUser.id),
       },
     },
     select: {path: true},

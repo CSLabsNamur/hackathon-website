@@ -14,10 +14,9 @@ const {state: responses, isLoading, error, executeImmediate: refresh} = useAsync
 const search = ref("");
 const matches = computed(() => {
   const query = search.value.trim().toLocaleLowerCase("fr");
-  return (responses.value ?? []).filter(({author, team}) => {
-    const name = `${author.firstName} ${author.lastName} ${team ?? ""}`;
-    return name.toLocaleLowerCase("fr").includes(query);
-  });
+  return (responses.value ?? []).filter(({author, team}) =>
+    [author?.firstName, author?.lastName, team].filter(Boolean).join(" ").toLocaleLowerCase("fr").includes(query),
+  );
 });
 
 const downloading = ref<string>();
@@ -61,20 +60,21 @@ async function download(file: { id: string; bucket: string; path: string; origin
             <details class="p-3">
               <summary class="cursor-pointer text-sm text-highlighted">
                 <span class="font-medium wrap-anywhere">
-                  {{ response.team || `${response.author.firstName} ${response.author.lastName}` }}
+                  {{
+                    response.team ?? (response.author ? `${response.author.firstName} ${response.author.lastName}` : "Auteur inconnu")
+                  }}
                 </span>
                 <span class="ms-2 inline-flex flex-wrap gap-1 align-middle">
                   <UBadge v-if="response.skipped" color="neutral" variant="subtle" size="sm">Non remis</UBadge>
                   <UBadge v-else-if="response.hasAnswer" color="success" variant="subtle" size="sm">Remis</UBadge>
                   <UBadge v-else color="warning" variant="subtle" size="sm">Sans contenu</UBadge>
-                  <UBadge v-if="!response.current" color="neutral" variant="subtle" size="sm">Historique</UBadge>
                 </span>
               </summary>
 
               <div class="mt-3 grid gap-3">
                 <p class="text-xs text-muted">
                   {{ dayjs(response.updatedAt).tz("Europe/Brussels").format("DD/MM/YYYY à HH:mm") }}
-                  <span v-if="request.teamRequest">
+                  <span v-if="request.teamRequest && response.team && response.author">
                     · {{ response.author.firstName }} {{ response.author.lastName }}
                   </span>
                 </p>

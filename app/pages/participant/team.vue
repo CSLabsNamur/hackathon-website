@@ -26,7 +26,11 @@ const disbandTeamModal = overlay.create(AdminTeamsRemoveModal);
 const isCaptain = computed(() => Boolean(team.value && team.value.captainId === currentParticipant.value?.id));
 const canUpdateOwnTeam = computed(() => isCaptain.value && canPermission("teams.update.own"));
 const canRemoveMembers = computed(() => isCaptain.value && canPermission("teams.members.remove.own"));
-const canDisbandTeam = computed(() => Boolean(team.value && isCaptain.value && canPermission("teams.delete.own") && team.value.members.every((member) => member.id === team.value?.captainId)));
+const canDisbandTeam = computed(() => {
+  const currentTeam = team.value;
+  return Boolean(currentTeam && isCaptain.value && canPermission("teams.delete.own")
+    && !currentTeam.submissions.length && currentTeam.members.every((member) => member.id === currentTeam.captainId));
+});
 
 const openEditTeamModal = async () => {
   if (!team.value || !canUpdateOwnTeam.value) return;

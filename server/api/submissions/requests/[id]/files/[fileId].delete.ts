@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   if (request.type !== SubmissionType.FILE) {
     throw createError({statusCode: 400, statusMessage: "Cette demande n'attend pas de fichier."});
   }
-  if (request.teamRequest && !participant.team) {
+  if (request.teamRequest && !participant.teamId) {
     throw createError({statusCode: 400, statusMessage: "Cette demande doit être soumise au niveau de l'équipe."});
   }
 
@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
     editionId,
     userId: dbUser.id,
     request,
-    teamId: participant.team?.id ?? null,
+    teamId: participant.teamId,
   }, async (db, existing) => {
     const file = existing?.files.find((candidate) => candidate.id === fileId);
     if (!existing || !file) throw createError({statusCode: 404, statusMessage: "Fichier introuvable."});

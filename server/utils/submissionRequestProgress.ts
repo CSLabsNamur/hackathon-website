@@ -4,13 +4,13 @@ export const submissionResponseOrder = [
   {id: "desc"},
 ] as const;
 
-export function getSubmissionTargetId(teamRequest: boolean, participantId: string, teamId: string | null) {
+export function getSubmissionTargetId(teamRequest: boolean, participantId: string | null, teamId: string | null) {
   return teamRequest ? teamId : participantId;
 }
 
 // Records are ordered newest first, as in the participant workspace.
 export function getSubmissionRequestProgress(teamRequest: boolean, records: {
-  participantId: string;
+  participantId: string | null;
   teamId: string | null;
   skipped: boolean;
   hasAnswer: boolean;

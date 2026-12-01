@@ -37,10 +37,7 @@ export type TeamValidationResult = {
   isValid: boolean;
 };
 
-const isCurrentParticipantTeam = (team: ReadableTeam): team is CurrentParticipantTeam => {
-  const firstMember = team.members[0];
-  return !firstMember || "submissions" in firstMember;
-};
+const isCurrentParticipantTeam = (team: ReadableTeam): team is CurrentParticipantTeam => "submissions" in team;
 
 export const isTeamRefunded = (team: ReadableTeam) => {
   return team.members.length > 0 && team.members.every((member) =>
@@ -90,7 +87,7 @@ const validateTeamRequiredSubmissions: TeamValidationCheck = ({team, submissionR
   const participantLevelRequiredRequests = requiredSubmissionRequests.filter((request) => !request.teamRequest);
 
   const missingTeamRequiredRequests = teamLevelRequiredRequests.filter((request) =>
-    !team.members.some((member) => member.submissions.some((submission) => submission.requestId === request.id)),
+    !team.submissions.some((submission) => submission.requestId === request.id),
   );
 
   const membersMissingRequiredSubmissions = team.members.filter((member) => {

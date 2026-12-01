@@ -53,6 +53,7 @@ export async function disbandOwnTeam(userId: string, teamId: string) {
   const editionId = await getCurrentEditionId();
   await withEventTransaction(editionId, async (db) => {
     const {id, captainId} = await getCaptainTeam(db, userId, teamId);
+    await assertTeamHasNoSubmissions(db, id);
     const {count} = await db.team.deleteMany({
       where: {id, captainId, members: {none: {id: {not: captainId}}}},
     });
@@ -60,6 +61,12 @@ export async function disbandOwnTeam(userId: string, teamId: string) {
       throw createError({statusCode: 409, statusMessage: "D'autres membres font encore partie de l'équipe."});
     }
   });
+}
+
+export async function assertTeamHasNoSubmissions(db: Prisma.TransactionClient, teamId: string) {
+  if (await db.submission.count({where: {teamId}})) {
+    throw createError({statusCode: 409, statusMessage: "Impossible de supprimer une équipe qui a des soumissions."});
+  }
 }
 
 export async function joinTeam(userId: string, token: string) {

@@ -28,8 +28,8 @@ export default defineEventHandler(async (event) => {
     throw createError({statusCode: 400, statusMessage: "Cette demande attend une réponse texte."});
   }
 
-  const team = request.teamRequest ? participant.team : null;
-  if (request.teamRequest && !team) {
+  const teamId = request.teamRequest ? participant.teamId : null;
+  if (request.teamRequest && !teamId) {
     throw createError({statusCode: 400, statusMessage: "Cette demande doit être soumise au niveau de l'équipe."});
   }
 
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
 
     const form = parsed.output;
 
-    if (request.teamRequest && form.expectedTeamId !== undefined && form.expectedTeamId !== team?.id) {
+    if (request.teamRequest && form.expectedTeamId !== undefined && form.expectedTeamId !== teamId) {
       throw createError({statusCode: 409, statusMessage: "Votre équipe a changé. Rechargez la page."});
     }
     if (request.required && form.skipped) {
@@ -93,7 +93,7 @@ export default defineEventHandler(async (event) => {
           throw createError({statusCode: 400, statusMessage: "Un fichier est présent plusieurs fois dans l'envoi."});
         }
 
-        const path = `${team ? `team/${team.id}` : participant.id}/${id}/${randomUUID()}_${sanitizeFilename(originalName)}`;
+        const path = `${teamId ? `team/${teamId}` : participant.id}/${id}/${randomUUID()}_${sanitizeFilename(originalName)}`;
         const job = await prepareSupabaseCreation({type: "STORAGE_OBJECT", bucket: SUBMISSIONS_BUCKET, target: path});
         cleanupJobIds.push(job.id);
 
@@ -118,10 +118,10 @@ export default defineEventHandler(async (event) => {
       editionId,
       userId: dbUser.id,
       request,
-      teamId: participant.team?.id ?? null,
+      teamId,
       expectedUpdatedAt: form.expectedUpdatedAt,
       expectedTeamId: form.expectedTeamId,
-    }, async (db, existing, actor) => {
+    }, async (db, existing, owner) => {
       if (request.multiple && !form.skipped && uploadedFiles.some((file) => existing?.files.some((saved) => saved.sha256 === file.sha256 && saved.originalName === file.originalName))) {
         throw createError({statusCode: 400, statusMessage: "Ce fichier est déjà présent dans le dépôt."});
       }
@@ -147,8 +147,9 @@ export default defineEventHandler(async (event) => {
       return db.submission.create({
         data: {
           ...data,
-          request: {connect: {id}},
-          participant: {connect: {id: actor.id}}, ...(uploadedFiles.length ? {files: {createMany: {data: uploadedFiles}}} : {}),
+          requestId: id,
+          ...owner,
+          ...(uploadedFiles.length ? {files: {createMany: {data: uploadedFiles}}} : {}),
         },
         include: accessibleSubmissionInclude,
       });

@@ -8,7 +8,7 @@ import type { Prisma } from "~~/server/prisma/generated/prisma/client";
 export const accessibleSubmissionInclude: Readonly<Prisma.SubmissionInclude> = {
   request: true,
   files: true,
-  participant: {
+  submittedBy: {
     select: {
       id: true,
       user: {
@@ -22,105 +22,29 @@ export const accessibleSubmissionInclude: Readonly<Prisma.SubmissionInclude> = {
   },
 };
 
-export type SubmissionActor = Prisma.ParticipantGetPayload<{
-  select: {
-    id: true;
-    team: {
-      select: {
-        id: true;
-        members: {
-          select: {
-            id: true;
-          };
-        };
-      };
-    };
-  };
-}>;
-
-export const getSubmissionActor = async (userId: string, db: Pick<Prisma.TransactionClient, "participant"> = prisma): Promise<SubmissionActor> => {
-  try {
-    return await db.participant.findUniqueOrThrow({
-      where: {userId},
-      select: {
-        id: true,
-        team: {
-          select: {
-            id: true,
-            members: {
-              select: {
-                id: true,
-              },
-            },
-          },
-        },
-      },
-    });
-  } catch {
+export const getSubmissionActor = async (userId: string, db: Prisma.TransactionClient = prisma) => {
+  const participant = await db.participant.findUnique({where: {userId}, select: {id: true, teamId: true}});
+  if (!participant) {
     throw createError({statusCode: 404, statusMessage: "Participant introuvable"});
   }
+  return participant;
 };
 
-type FindAccessibleSubmissionParams = {
-  requestId: string;
-  participantIds: string[];
-};
-
-export async function findAccessibleSubmission(params: FindAccessibleSubmissionParams, db: Pick<Prisma.TransactionClient, "submission"> = prisma) {
-  const {requestId, participantIds} = params;
-
-  const submissions = await db.submission.findMany({
-    where: {
-      requestId,
-      participantId: {in: participantIds},
-    },
-    include: accessibleSubmissionInclude,
-    orderBy: [...submissionResponseOrder],
-  });
-
-  return submissions[0] ?? null;
+export function getSubmissionAccessFilter(userId: string) {
+  return {
+    OR: [
+      {request: {teamRequest: false}, participant: {userId}},
+      {request: {teamRequest: true}, team: {members: {some: {userId}}}},
+    ],
+  } satisfies Prisma.SubmissionWhereInput;
 }
 
-export const getAccessibleSubmissionsForParticipant = async (participant: SubmissionActor) => {
-  const submissions = await prisma.submission.findMany({
-    where: participant.team
-      ? {
-        OR: [
-          {
-            participantId: participant.id,
-            request: {
-              teamRequest: false,
-            },
-          },
-          {
-            participantId: {
-              in: participant.team.members.map((member) => member.id),
-            },
-            request: {
-              teamRequest: true,
-            },
-          },
-        ],
-      }
-      : {
-        participantId: participant.id,
-        request: {
-          teamRequest: false,
-        },
-      },
+export const getAccessibleSubmissionsForParticipant = (userId: string) =>
+  prisma.submission.findMany({
+    where: getSubmissionAccessFilter(userId),
     include: accessibleSubmissionInclude,
     orderBy: [...submissionResponseOrder],
   });
-
-  const submissionsByRequest = new Map<string, (typeof submissions)[number]>();
-  for (const submission of submissions) {
-    if (!submissionsByRequest.has(submission.requestId)) {
-      submissionsByRequest.set(submission.requestId, submission);
-    }
-  }
-
-  return [...submissionsByRequest.values()];
-};
 
 type SubmissionTransactionContext = {
   editionId: string;
@@ -132,7 +56,8 @@ type SubmissionTransactionContext = {
 };
 
 type AccessibleSubmission = Prisma.SubmissionGetPayload<{ include: typeof accessibleSubmissionInclude }>;
-type SubmissionMutation = (db: Prisma.TransactionClient, existing: AccessibleSubmission | null, actor: SubmissionActor) => Promise<AccessibleSubmission | null>;
+type SubmissionOwner = { participantId: string } | { teamId: string; submittedById: string };
+type SubmissionMutation = (db: Prisma.TransactionClient, existing: AccessibleSubmission | null, owner: SubmissionOwner) => Promise<AccessibleSubmission | null>;
 
 export async function withSubmissionTransaction(context: SubmissionTransactionContext, mutate: SubmissionMutation) {
   return withEventTransaction(context.editionId, async (db) => {
@@ -145,13 +70,22 @@ export async function withSubmissionTransaction(context: SubmissionTransactionCo
     }
 
     const actor = await getSubmissionActor(context.userId, db);
-    if (request.teamRequest && (!actor.team || actor.team.id !== context.teamId || (context.expectedTeamId !== undefined && actor.team.id !== context.expectedTeamId))) {
-      throw createError({statusCode: 409, statusMessage: "Votre équipe a changé. Rechargez la page."});
+    let owner: SubmissionOwner = {participantId: actor.id};
+    if (request.teamRequest) {
+      const {teamId} = actor;
+      if (!teamId || teamId !== context.teamId || (context.expectedTeamId !== undefined && teamId !== context.expectedTeamId)) {
+        throw createError({statusCode: 409, statusMessage: "Votre équipe a changé. Rechargez la page."});
+      }
+      owner = {teamId, submittedById: actor.id};
     }
-    const existing = await findAccessibleSubmission({
-      requestId: request.id,
-      participantIds: request.teamRequest ? actor.team!.members.map((member) => member.id) : [actor.id],
-    }, db);
+
+    const requestId = request.id;
+    const existing = await db.submission.findUnique({
+      where: "teamId" in owner
+        ? {requestId_teamId: {requestId, teamId: owner.teamId}}
+        : {requestId_participantId: {requestId, participantId: owner.participantId}},
+      include: accessibleSubmissionInclude,
+    });
     if (context.expectedUpdatedAt !== undefined && (existing?.updatedAt.toISOString() ?? null) !== context.expectedUpdatedAt) {
       throw createError({
         statusCode: 409,
@@ -159,7 +93,7 @@ export async function withSubmissionTransaction(context: SubmissionTransactionCo
       });
     }
 
-    return mutate(db, existing, actor);
+    return mutate(db, existing, owner);
   });
 }
 

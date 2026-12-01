@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   if (request.type !== SubmissionType.TEXT) {
     throw createError({statusCode: 400, statusMessage: "Cette demande nécessite un ou plusieurs fichiers."});
   }
-  if (request.teamRequest && !participant.team) {
+  if (request.teamRequest && !participant.teamId) {
     throw createError({statusCode: 400, statusMessage: "Cette demande doit être soumise au niveau de l'équipe."});
   }
 
@@ -30,15 +30,15 @@ export default defineEventHandler(async (event) => {
     editionId,
     userId: dbUser.id,
     request,
-    teamId: participant.team?.id ?? null,
+    teamId: participant.teamId,
     expectedUpdatedAt: data.expectedUpdatedAt,
     expectedTeamId: data.expectedTeamId,
-  }, async (db, existing, actor) => {
+  }, async (db, existing, owner) => {
     const payload = {skipped: data.skipped ?? false, content: data.skipped ? null : data.content};
 
     if (!existing) {
       return db.submission.create({
-        data: {...payload, request: {connect: {id}}, participant: {connect: {id: actor.id}}},
+        data: {...payload, requestId: id, ...owner},
         include: accessibleSubmissionInclude,
       });
     }

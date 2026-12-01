@@ -101,7 +101,7 @@ export type CurrentParticipantSubmission = SerializeObject<Prisma.SubmissionGetP
   include: {
     request: true;
     files: true;
-    participant: {
+    submittedBy: {
       select: {
         id: true;
         user: {
@@ -118,6 +118,7 @@ export type CurrentParticipantSubmission = SerializeObject<Prisma.SubmissionGetP
 export type CurrentParticipantTeam = SerializeObject<Prisma.TeamGetPayload<{
   include: {
     room: { select: { name: true } };
+    submissions: { select: { requestId: true } };
     members: {
       select: {
         id: true;
@@ -132,17 +133,7 @@ export type CurrentParticipantTeam = SerializeObject<Prisma.TeamGetPayload<{
             lastName: true;
           };
         };
-        submissions: {
-          select: {
-            id: true;
-            requestId: true;
-            request: {
-              select: {
-                teamRequest: true;
-              };
-            };
-          };
-        };
+        submissions: { select: { requestId: true } };
       };
     };
   };
@@ -262,9 +253,8 @@ export type AdminSubmissionResponse = {
   skipped: boolean;
   content: string | null;
   updatedAt: string;
-  author: { firstName: string; lastName: string };
+  author: { firstName: string; lastName: string } | null;
   team: string | null;
-  current: boolean;
   hasAnswer: boolean;
   files: Array<{ id: string; bucket: string; path: string; originalName: string }>;
 };

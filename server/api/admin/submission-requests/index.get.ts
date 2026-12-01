@@ -17,16 +17,15 @@ export default defineEventHandler(async (event) => {
       return {settings, requests: requests.map((request) => ({...request, progress: null}))};
     }
 
-    const participants = await db.participant.groupBy({by: ["teamId"], _count: {_all: true}});
-    const totalParticipants = participants.reduce((total, group) => total + group._count._all, 0);
-
-    const totalTeams = participants.filter((group) => group.teamId !== null).length;
+    const [totalParticipants, totalTeams] = await Promise.all([
+      db.participant.count(),
+      db.team.count({where: {OR: [{members: {some: {}}}, {submissions: {some: {}}}]}}),
+    ]);
 
     const responses = await db.submission.findMany({
       orderBy: [...submissionResponseOrder],
       select: {
-        requestId: true, participantId: true, skipped: true, content: true,
-        participant: {select: {teamId: true}},
+        requestId: true, participantId: true, teamId: true, skipped: true, content: true,
         _count: {select: {files: true}},
       },
     });
@@ -37,7 +36,7 @@ export default defineEventHandler(async (event) => {
       requests: requests.map((request) => {
         const records = (responsesByRequest.get(request.id) ?? []).map((response) => ({
           participantId: response.participantId,
-          teamId: response.participant.teamId,
+          teamId: response.teamId,
           skipped: response.skipped,
           hasAnswer: request.type === SubmissionType.TEXT ? Boolean(response.content?.trim()) : response._count.files > 0,
         }));

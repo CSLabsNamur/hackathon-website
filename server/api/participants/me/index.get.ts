@@ -7,6 +7,10 @@ export default defineEventHandler(async (event) => {
       team: {
         include: {
           room: {select: {name: true}},
+          submissions: {
+            where: {request: {teamRequest: true}},
+            select: {requestId: true},
+          },
           members: {
             select: {
               id: true,
@@ -22,15 +26,8 @@ export default defineEventHandler(async (event) => {
                 },
               },
               submissions: {
-                select: {
-                  id: true,
-                  requestId: true,
-                  request: {
-                    select: {
-                      teamRequest: true,
-                    },
-                  },
-                },
+                where: {request: {teamRequest: false}},
+                select: {requestId: true},
               },
             },
           },
@@ -51,15 +48,7 @@ export default defineEventHandler(async (event) => {
     throw createError({statusCode: 404, statusMessage: "Participant introuvable"});
   }
 
-  const accessibleSubmissions = await getAccessibleSubmissionsForParticipant({
-    id: participant.id,
-    team: participant.team
-      ? {
-        id: participant.team.id,
-        members: participant.team.members.map((member) => ({id: member.id})),
-      }
-      : null,
-  });
+  const accessibleSubmissions = await getAccessibleSubmissionsForParticipant(dbUser.id);
 
   return {
     ...participant,
